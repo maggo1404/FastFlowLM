@@ -7,9 +7,13 @@
 *  \version 0.9.17
 */
 
+#ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
 #pragma comment(lib, "winhttp.lib")
+#else
+// Linux stub: we skip online version check
+#endif
 
 #include <optional>
 #include <string>
@@ -62,6 +66,7 @@ static bool is_timeout_error(DWORD err) {
         || err == WAIT_TIMEOUT;
 }
 
+#ifdef _WIN32
 static std::string fetch_path_with_timeout_flag(HINTERNET hSession,
     const wchar_t* host,
     INTERNET_PORT port,
@@ -135,11 +140,17 @@ static std::string fetch_path_with_timeout_flag(HINTERNET hSession,
     WinHttpCloseHandle(hConnect);
     return body;
 }
+#endif
 
 
 
 // FastFlowLM/FastFlowLM
 static std::optional<std::string> http_get_latest_tag_from_github(bool& timed_out) {
+#ifndef _WIN32
+    // Linux/posix: return empty (skip check)
+    timed_out = false;
+    return std::nullopt;
+#else
     timed_out = false;
 
     const wchar_t* host = L"api.github.com";
@@ -192,6 +203,7 @@ static std::optional<std::string> http_get_latest_tag_from_github(bool& timed_ou
 
     WinHttpCloseHandle(hSession);
     return std::nullopt;
+#endif
 }
 
 

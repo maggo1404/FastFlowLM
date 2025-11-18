@@ -5,6 +5,8 @@
 /// \version 0.9.17
 #include "tokenizer/tokenizer.hpp"
 #include <iostream>
+#include <filesystem>
+
 #include <fstream>
 #include <sstream>
 #include <algorithm>
@@ -15,9 +17,11 @@
 /// \brief Constructor
 /// \param model_path the model path
 Tokenizer::Tokenizer(const std::string& model_path) {
-    std::ifstream fs(model_path + "\\tokenizer.json", std::ios::in | std::ios::binary);
+    std::filesystem::path p(model_path);
+    p /= "tokenizer.json";
+    std::ifstream fs(p, std::ios::in | std::ios::binary);
     if (fs.fail()) {
-        std::cerr << "Cannot open " << model_path + "\\tokenizer.json" << std::endl;
+        std::cerr << "Cannot open " << p.string() << std::endl;
         exit(1);
     }
     std::string data;

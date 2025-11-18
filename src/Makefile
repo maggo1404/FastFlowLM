@@ -32,18 +32,16 @@ else
 all:
 	@mkdir -p $(BUILD_DIR)
 	@mkdir -p $(OUT_DIR)
-	@cd $(BUILD_DIR) && ${PWSH} -Command "cmake .."
-	@cd $(BUILD_DIR) && ${PWSH} -Command "cmake --build . --config Release"
+	@cd $(BUILD_DIR) && cmake .. -DCMAKE_BUILD_TYPE=Release
+	@cd $(BUILD_DIR) && cmake --build . --config Release -- -j
 
 run:
-	@cp lib/*.dll $(OUT_DIR)
 	@cp model_list.json $(OUT_DIR)
-	@cd $(OUT_DIR) && ${PWSH} -Command "./flm.exe run gpt-oss -a 1"
+	@cd $(OUT_DIR) && ./flm run llama3.2:1b -a 1
 
 serve:
-	@cp lib/*.dll $(OUT_DIR)
 	@cp model_list.json $(OUT_DIR)
-	@cd $(OUT_DIR) && ${PWSH} -Command "./flm.exe serve llama3.2:1b"
+	@cd $(OUT_DIR) && ./flm serve llama3.2:1b
 
 clean:
 	@rm -rf $(BUILD_DIR)

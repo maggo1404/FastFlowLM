@@ -16,13 +16,15 @@
 #include <string>
 #include <thread>
 #include <atomic>
-#include <windows.h>
 #include <filesystem>
-#include <shlobj.h>
 #include <cstdlib>
-#include <shellapi.h>
 #include "utils/vm_args.hpp"
 #include <boost/program_options.hpp>
+#ifdef _WIN32
+#include <windows.h>
+#include <shlobj.h>
+#include <shellapi.h>
+#endif
 
 #include "AutoModel/automodel.hpp"
 
@@ -34,25 +36,20 @@ std::atomic<bool> should_exit(false);
 ///@param argc_out reference to store argument count
 ///@return vector of UTF-8 encoded argument strings
 std::vector<std::string> get_unicode_command_line_args(int& argc_out) {
+#ifdef _WIN32
     std::vector<std::string> args;
-    
     // Get the Unicode command line
     LPWSTR* szArglist;
     int nArgs;
-    
     szArglist = CommandLineToArgvW(GetCommandLineW(), &nArgs);
     if (szArglist == nullptr) {
         argc_out = 0;
         return args;
     }
-    
     argc_out = nArgs;
-    
     // Convert each argument from wide string to UTF-8
     for (int i = 0; i < nArgs; i++) {
         std::wstring warg(szArglist[i]);
-        
-        // Convert to UTF-8
         int size_needed = WideCharToMultiByte(CP_UTF8, 0, warg.c_str(), (int)warg.size(), nullptr, 0, nullptr, nullptr);
         if (size_needed > 0) {
             std::string utf8_arg(size_needed, 0);
@@ -62,16 +59,17 @@ std::vector<std::string> get_unicode_command_line_args(int& argc_out) {
             args.push_back(""); // fallback for conversion error
         }
     }
-    
-    // Free memory allocated by CommandLineToArgvW
     LocalFree(szArglist);
-    
     return args;
+#else
+    argc_out = 0; return {};
+#endif
 }
 
 ///@brief get_executable_directory gets the directory where the executable is located
 ///@return the executable directory path
 std::string get_executable_directory() {
+#ifdef _WIN32
     char buffer[MAX_PATH];
     GetModuleFileNameA(NULL, buffer, MAX_PATH);
     std::string exe_path(buffer);
@@ -80,17 +78,31 @@ std::string get_executable_directory() {
         return exe_path.substr(0, last_slash);
     }
     return ".";
+#else
+    try {
+        return std::filesystem::canonical("/proc/self/exe").parent_path().string();
+    } catch (...) {
+        return ".";
+    }
+#endif
 }
 
 ///@brief get_user_documents_directory gets the user's Documents directory
 ///@return the user's Documents directory path
 std::string get_user_documents_directory() {
+#ifdef _WIN32
     char buffer[MAX_PATH];
     if (SUCCEEDED(SHGetFolderPathA(NULL, CSIDL_PERSONAL, NULL, 0, buffer))) {
         return std::string(buffer);
     }
-    // Fallback to executable directory if Documents folder cannot be found
     return get_executable_directory();
+#else
+    const char* home = getenv("HOME");
+    if (home && *home) {
+        return std::string(home) + "/Documents";
+    }
+    return get_executable_directory();
+#endif
 }
 
 ///@brief ensure_models_directory creates the models directory if it doesn't exist
@@ -131,40 +143,47 @@ int get_server_port(int user_port) {
     if (user_port > 0 && user_port <= 65535) {
         return user_port;
     }
-    else {
-        char* port_env = nullptr;
-        size_t len = 0;
-        if (_dupenv_s(&port_env, &len, "FLM_SERVE_PORT") == 0 && port_env != nullptr) {
-            try {
-                int port = std::stoi(port_env);
-                free(port_env);
-                if (port > 0 && port <= 65535) {
-                    return port;
-                }
+#ifdef _WIN32
+    char* port_env = nullptr;
+    size_t len = 0;
+    if (_dupenv_s(&port_env, &len, "FLM_SERVE_PORT") == 0 && port_env != nullptr) {
+        try {
+            int port = std::stoi(port_env);
+            free(port_env);
+            if (port > 0 && port <= 65535) {
+                return port;
             }
-            catch (const std::exception&) {
-                free(port_env);
-                // Invalid port number, use default
-            }
+        } catch (const std::exception&) {
+            free(port_env);
         }
     }
-
-    return 52625; // Default port
+#else
+    if (const char* penv = std::getenv("FLM_SERVE_PORT")) {
+        try {
+            int port = std::stoi(penv);
+            if (port > 0 && port <= 65535) return port;
+        } catch (...) {}
+    }
+#endif
+    return 52625;
 }
 
 ///@brief get_models_directory gets the models directory from environment variable or defaults to Documents
 ///@return the models directory path
 std::string get_models_directory() {
+#ifdef _WIN32
     char* model_path_env = nullptr;
     size_t len = 0;
     if (_dupenv_s(&model_path_env, &len, "FLM_MODEL_PATH") == 0 && model_path_env != nullptr) {
         std::string custom_path(model_path_env);
         free(model_path_env);
-        if (!custom_path.empty()) {
-            return custom_path;
-        }
+        if (!custom_path.empty()) return custom_path;
     }
-    // Fallback to Documents directory if environment variable is not set
+#else
+    if (const char* envp = std::getenv("FLM_MODEL_PATH")) {
+        if (*envp) return std::string(envp);
+    }
+#endif
     std::string documents_dir = get_user_documents_directory();
     return documents_dir + "/flm/models";
 }

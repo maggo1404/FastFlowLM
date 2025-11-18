@@ -1,83 +1,72 @@
 cmake_minimum_required(VERSION 3.22)
 project(flm LANGUAGES CXX VERSION 0.1.0)
 
-# Set build type to Release
-set(CMAKE_BUILD_TYPE Release)
+# Build type
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
 
-# Set C++ standard
+# C++ standard
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Configure CMake to stop at first error
 set(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION ON)
 set(CMAKE_ERROR_DEPRECATED ON)
 
-
-# Set output directories
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/build/)
-
-
-# Force output directories to be absolute
+# Output dirs
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/out)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
 
-# ———————————————————————————————————————————————
-# User-tweakable XRT settings (override on cmake command-line)
-# ———————————————————————————————————————————————
-set(XRT_INCLUDE_DIR C:/dev/XRT/src/runtime_src/core/include CACHE PATH   "Where XRT headers live")
-set(XRT_LIB_DIR     C:/dev/xrtNPUfromDLL     CACHE PATH   "Where XRT libs live")
-
-
-
-# ———————————————————————————————————————————————
-# Gather your sources
-# ———————————————————————————————————————————————
+# Sources
 file(GLOB SOURCES "src/*.cpp" "runner/*.cpp" "common/*.cpp" "common/*/*.cpp" "server/*.cpp" "pull/*.cpp" )
 file(GLOB HEADERS "include/*.hpp" "runner/*.hpp" "common/*.hpp" "common/*/*.hpp" "server/*.hpp" "pull/*.hpp")
 
-
 add_executable(flm ${SOURCES} ${HEADERS})
 
-# ———————————————————————————————————————————————
-# Library specific settings
-# ———————————————————————————————————————————————
+# Common include dirs
 target_include_directories(flm PUBLIC
-    ${CMAKE_SOURCE_DIR}/include
-    ${CMAKE_SOURCE_DIR}/runner
-    ${CMAKE_SOURCE_DIR}/server
-    ${CMAKE_SOURCE_DIR}/pull
+  ${CMAKE_SOURCE_DIR}/include
+  ${CMAKE_SOURCE_DIR}/runner
+  ${CMAKE_SOURCE_DIR}/server
+  ${CMAKE_SOURCE_DIR}/pull
+)
+
+# Platform specific settings
+if(WIN32)
+  # User-tweakable XRT settings
+  set(XRT_INCLUDE_DIR C:/dev/XRT/src/runtime_src/core/include CACHE PATH "Where XRT headers live")
+  set(XRT_LIB_DIR     C:/dev/xrtNPUfromDLL                       CACHE PATH "Where XRT libs live")
+
+  target_include_directories(flm PUBLIC
     ${XRT_INCLUDE_DIR}
     C:/dev/boost_1_88_0
     C:/dev/vcpkg/installed/x64-windows/include/
-)
+  )
 
-target_compile_definitions(flm PUBLIC
+  target_compile_definitions(flm PUBLIC
     DISABLE_ABI_CHECK=1
     WIN32_LEAN_AND_MEAN
     NOMINMAX
-    # Additional definitions for static linking
     CURL_STATICLIB
     BOOST_ALL_NO_LIB
     BOOST_ALL_STATIC_LINK
-    # Handle legacy stdio functions
     _CRT_SECURE_NO_WARNINGS
     _CRT_NONSTDC_NO_DEPRECATE
     _IS_WINDOWS_
-)
+  )
 
-target_link_directories(flm PUBLIC
+  target_link_directories(flm PUBLIC
     C:/dev/boost_1_88_0/stage/lib
     ${XRT_LIB_DIR}
     ${CMAKE_SOURCE_DIR}/lib
     C:/dev/vcpkg/installed/x64-windows/lib
-)
+  )
 
-# Link static libraries first
-if(MSVC)
+  if(MSVC)
     target_link_libraries(flm PUBLIC ${STATIC_LIBS})
-endif()
+  endif()
 
-# Link your custom libraries (these may still be DLLs if no static versions available)
-target_link_libraries(flm PUBLIC
+  target_link_libraries(flm PUBLIC
     xrt_coreutil
     q4_npu_eXpress
     llama_npu
@@ -102,32 +91,58 @@ target_link_libraries(flm PUBLIC
     libfftw3-3
     libfftw3f-3
     libfftw3l-3
-)
+  )
 
-target_link_libraries(flm PRIVATE
+  target_link_libraries(flm PRIVATE
     tokenizers_cpp
     tokenizers_c
     sentencepiece
     ntdll wsock32 ws2_32 Bcrypt
     iphlpapi userenv psapi
-)
+  )
 
+  add_custom_command(TARGET flm POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:flm> ${CMAKE_SOURCE_DIR}/out/flm.exe
+  )
 
-# ———————————————————————————————————————————————
-# Copy the build flm.exe into the lib directory
-# ———————————————————————————————————————————————
-add_custom_command(TARGET flm POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy
-        $<TARGET_FILE:flm>
-        ${CMAKE_SOURCE_DIR}/out/flm.exe
-)
+  add_custom_target(check_dependencies ALL
+    COMMAND ${CMAKE_COMMAND} -E echo "Checking for DLL dependencies..."
+    COMMAND dumpbin /dependents $<TARGET_FILE:flm> | findstr /i ".dll"
+    COMMENT "Checking for remaining DLL dependencies"
+    DEPENDS flm
+  )
+else()
+  # UNIX / Linux
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# Add a custom target to check for remaining DLL dependencies
-if(WIN32)
-    add_custom_target(check_dependencies ALL
-        COMMAND ${CMAKE_COMMAND} -E echo "Checking for DLL dependencies..."
-        COMMAND dumpbin /dependents $<TARGET_FILE:flm> | findstr /i ".dll"
-        COMMENT "Checking for remaining DLL dependencies"
-        DEPENDS flm
-    )
+  # XRT root (from AMD XDNA driver/XRT plugin)
+  set(XRT_ROOT "/opt/xilinx/xrt" CACHE PATH "XRT installation root")
+  set(XRT_INCLUDE_DIR "${XRT_ROOT}/include" CACHE PATH "XRT include directory")
+  set(XRT_LIB_DIR     "${XRT_ROOT}/lib"     CACHE PATH "XRT lib directory")
+
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswscale libswresample)
+  pkg_check_modules(LIBDRM REQUIRED IMPORTED_TARGET libdrm)
+  find_package(CURL REQUIRED)
+  find_package(Threads REQUIRED)
+  find_package(Boost 1.74 REQUIRED COMPONENTS program_options)
+
+  target_include_directories(flm PUBLIC ${XRT_INCLUDE_DIR})
+  target_link_directories(flm PUBLIC ${XRT_LIB_DIR})
+
+  target_compile_definitions(flm PUBLIC DISABLE_ABI_CHECK=1 __LINUX__)
+
+  target_link_libraries(flm PUBLIC
+    xrt_coreutil
+    PkgConfig::FFMPEG
+    CURL::libcurl
+    PkgConfig::LIBDRM
+    Boost::program_options
+    Threads::Threads
+    dl
+  )
+
+  # Optional: if tokenizers/sentencepiece provided by system packages
+  # target_link_libraries(flm PRIVATE tokenizers_cpp tokenizers_c sentencepiece)
+
 endif()
