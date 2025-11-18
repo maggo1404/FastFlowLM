@@ -42,7 +42,7 @@
 #include <sys/ioctl.h>
 #include <linux/types.h>
 #include <drm/drm.h>
-#include "amdxdna_accel.h"
+#include <drm/amdxdna_accel.h>
 #endif
 #include "xrt/xrt_bo.h"
 #include "xrt/xrt_device.h"

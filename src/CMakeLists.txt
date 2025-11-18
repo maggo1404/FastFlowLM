@@ -142,7 +142,28 @@ else()
     dl
   )
 
-  # Optional: if tokenizers/sentencepiece provided by system packages
-  # target_link_libraries(flm PRIVATE tokenizers_cpp tokenizers_c sentencepiece)
+  # Optional tokenizers/sentencepiece on Linux
+  option(ENABLE_TOKENIZERS "Link tokenizers_cpp/tokenizers_c/sentencepiece if available" ON)
+  if(ENABLE_TOKENIZERS)
+    find_package(tokenizers_cpp CONFIG QUIET)
+    if(tokenizers_cpp_FOUND)
+      target_link_libraries(flm PRIVATE tokenizers_cpp)
+    else()
+      find_library(TOKENIZERS_CPP_LIB tokenizers_cpp)
+      find_library(TOKENIZERS_C_LIB tokenizers_c)
+      # Some distros export SentencePiece as sentencepiece or SentencePiece
+      find_package(SentencePiece QUIET)
+      if(SentencePiece_FOUND)
+        set(SENTENCEPIECE_LIB SentencePiece::sentencepiece)
+      else()
+        find_library(SENTENCEPIECE_LIB sentencepiece)
+      endif()
+      if(TOKENIZERS_CPP_LIB AND TOKENIZERS_C_LIB AND SENTENCEPIECE_LIB)
+        target_link_libraries(flm PRIVATE ${TOKENIZERS_CPP_LIB} ${TOKENIZERS_C_LIB} ${SENTENCEPIECE_LIB})
+      else()
+        message(WARNING "tokenizers_cpp/tokenizers_c/sentencepiece not found. Disable by -DENABLE_TOKENIZERS=OFF or run scripts/install_tokenizers_ubuntu_24_04.sh to install.")
+      endif()
+    endif()
+  endif()
 
 endif()

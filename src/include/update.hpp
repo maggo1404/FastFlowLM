@@ -57,6 +57,7 @@ static int compare_semver(std::string a, std::string b) {
 
 static bool g_vercheck_warned_timeout = false;
 
+#ifdef _WIN32
 static bool is_timeout_error(DWORD err) {
     return err == ERROR_WINHTTP_TIMEOUT                  // 12002
         || err == ERROR_WINHTTP_CANNOT_CONNECT                  // sometimes surfaces with timeouts
