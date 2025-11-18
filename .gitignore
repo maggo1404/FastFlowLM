@@ -1,2 +1,15 @@
 build
 .vscode
+# FastFlowLM build artifacts
+out/
+*.o
+*.obj
+*.pdb
+*.ilk
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+compile_commands.json
+.hypothesis/
+.cache/
