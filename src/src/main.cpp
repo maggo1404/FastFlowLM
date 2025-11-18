@@ -193,8 +193,10 @@ std::string get_models_directory() {
 ///@param argv the arguments
 ///@return the exit code
 int main(int argc, char* argv[]) {
+#ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
+#endif
     
     // Parse command line arguments using Boost Program Options
     arg_utils::ParsedArgs parsed_args;
@@ -232,8 +234,10 @@ int main(int argc, char* argv[]) {
     bool asr = parsed_args.asr;
     bool embed = parsed_args.embed;
 
-    // Set process priority to high for better performance
+    // Set process priority to high for better performance (Windows only)
+#ifdef _WIN32
     SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+#endif
     
     // Handle special case for serve command - use default tag if none provided
     if (command == "serve" && tag.empty()) {
@@ -248,12 +252,16 @@ int main(int argc, char* argv[]) {
     }
   
     if (command == "serve" || command == "run"){
-        // Configure AMD XRT for the specified power mode
+        // Configure AMD NPU power mode
         if (power_mode == "default" || power_mode == "powersaver" || power_mode == "balanced" || 
             power_mode == "performance" || power_mode == "turbo") {
-            std::string xrt_cmd = "cd \"C:\\Windows\\System32\\AMD\" && .\\xrt-smi.exe configure --pmode " + power_mode + " > NUL 2>&1";
             header_print("FLM", "Configuring NPU Power Mode to " + power_mode + (got_power_mode ? "" : " (flm default)"));
+        #ifdef _WIN32
+            std::string xrt_cmd = "cd \"C:\\Windows\\System32\\AMD\" && .\\xrt-smi.exe configure --pmode " + power_mode + " > NUL 2>&1";
             system(xrt_cmd.c_str());
+        #else
+            // TODO: Implement Linux power mode configuration via xdna/xrt when available
+        #endif
         }
         else{
             std::cout << "Invalid power mode: " << power_mode << std::endl;
