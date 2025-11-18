@@ -16,7 +16,7 @@ fi
 
 sudo apt-get update
 sudo apt-get install -y git cmake build-essential pkg-config \
-  libprotobuf-dev protobuf-compiler libgflags-dev libgoogle-glog-dev \
+  libprotobuf-dev protobuf-compiler libgflags-dev libgoogle-glog-dev libcurl4-openssl-dev \
   libabsl-dev curl libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev
 
 # Install rustup if not present
